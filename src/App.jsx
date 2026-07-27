@@ -1,98 +1,135 @@
-import useCurrencyInfo from "./customHooks/Cusmtom.js";
-import InputBox from "./components/InputBox.jsx";
-import useDebounce from "./customHooks/useDebounce.js";
 import { useState, useEffect } from "react";
-import { MdSwapCalls } from "react-icons/md";
 import { motion } from "framer-motion";
+import { MdSwapCalls } from "react-icons/md";
+
+import InputBox from "./components/InputBox";
+import Loader from "./components/Loader";
+import useCurrencyInfo from "./customHooks/useCurrencyInfo";
+import useCurrencyFlags from "./customHooks/useCurrencyFlags";
+import useDebounce from "./customHooks/useDebounce";
 
 function App() {
   const [amount, setAmount] = useState(1);
   const [from, setFrom] = useState("usd");
   const [to, setTo] = useState("inr");
-  const [convertAmount, setConvertAmount] = useState("");
+  const [convertedAmount, setConvertedAmount] = useState(0);
   const [isSwapping, setIsSwapping] = useState(false);
 
   const debouncedAmount = useDebounce(amount, 400);
-  const { data: currencyInfo } = useCurrencyInfo(from);
-  const options = Object.keys(currencyInfo);
 
-  // Auto convert (logic only, no animation)
+  const {
+    data: currencyInfo,
+    loading: ratesLoading,
+    error: ratesError,
+  } = useCurrencyInfo(from);
+
+  const {
+    currencyFlags,
+    loading: flagsLoading,
+  } = useCurrencyFlags();
+
+  const options = Object.keys(currencyInfo || {});
+
   useEffect(() => {
-    if (currencyInfo[to] && debouncedAmount !== "") {
-      setConvertAmount((Number(debouncedAmount) * currencyInfo[to]).toFixed(2));
-    } else {
-      setConvertAmount("");
+    if (!currencyInfo || !currencyInfo[to]) {
+      setConvertedAmount(0);
+      return;
     }
-  }, [debouncedAmount, from, to, currencyInfo]);
 
-  // Fade-only swap
+    const result = Number(debouncedAmount || 0) * currencyInfo[to];
+    setConvertedAmount(result.toFixed(2));
+  }, [debouncedAmount, to, currencyInfo]);
+
   const swap = () => {
     if (isSwapping) return;
 
     setIsSwapping(true);
 
+    setFrom((prevFrom) => {
+      setTo(prevFrom);
+      return to;
+    });
+
     setTimeout(() => {
-      setFrom(to);
-      setTo(from);
       setIsSwapping(false);
-    }, 200); // fade duration
+    }, 250);
   };
 
+  const isLoading = ratesLoading || flagsLoading;
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
+    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-gray-50 to-slate-200 flex items-center justify-center p-4">
+
       <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.25 }}
-        className="w-full max-w-md bg-white border border-gray-200 rounded-xl shadow-sm p-6"
+        initial={{ opacity: 0, y: 30 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+        className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-gray-200 p-6"
       >
-        <h1 className="text-lg font-semibold text-gray-800 mb-4">
+        <h1 className="text-2xl font-bold text-center mb-6">
           Currency Converter
         </h1>
 
-        <div className="space-y-4">
-          {/* FROM */}
-          <motion.div
-            animate={{ opacity: isSwapping ? 0 : 1 }}
-            transition={{ duration: 0.2, ease: "easeInOut" }}
-          >
-            <InputBox
-              label="From"
-              amount={amount}
-              currencyOptons={options}
-              selectCurrency={from}
-              onCurrencyChange={setFrom}
-              onAmountChange={setAmount}
-              disabled={isSwapping}
-            />
-          </motion.div>
-
-          {/* SWAP */}
-          <div className="flex justify-center">
-            <button
-              type="button"
-              onClick={swap}
-              disabled={isSwapping}
-              className="p-2 rounded-md border border-gray-300 text-gray-600 hover:bg-gray-100 disabled:opacity-40"
-            >
-              <MdSwapCalls size={18} />
-            </button>
+        {ratesError && (
+          <div className="mb-4 rounded-lg bg-red-100 border border-red-300 p-3 text-sm text-red-600">
+            {ratesError}
           </div>
+        )}
 
-          {/* TO */}
-          <motion.div
-            animate={{ opacity: isSwapping ? 0 : 1 }}
-            transition={{ duration: 0.2, ease: "easeInOut" }}
-          >
-            <InputBox
-              label="To"
-              amount={convertAmount}
-              currencyOptons={options}
-              selectCurrency={to}
-              disabled
-            />
-          </motion.div>
-        </div>
+        {isLoading && options.length === 0 ? (
+          <Loader text="Loading currencies..." />
+        ) : (
+          <>
+            <motion.div
+              animate={{
+                opacity: isSwapping ? 0 : 1,
+              }}
+            >
+              <InputBox
+                label="From"
+                amount={amount}
+                onAmountChange={setAmount}
+                currencyOptions={options}
+                selectCurrency={from}
+                onCurrencyChange={setFrom}
+                currencyFlags={currencyFlags}
+                amountDisable={false}
+                currencyDisable={false}
+              />
+            </motion.div>
+
+            <div className="flex justify-center my-5">
+
+              <motion.button
+                whileHover={{ scale: 1.1 }}
+                whileTap={{ scale: 0.9, rotate: 180 }}
+                onClick={swap}
+                disabled={isSwapping}
+                className="rounded-full bg-blue-600 text-white p-3 shadow-lg hover:bg-blue-700 transition"
+              >
+                <MdSwapCalls size={22} />
+              </motion.button>
+
+            </div>
+
+            <motion.div
+              animate={{
+                opacity: isSwapping ? 0 : 1,
+              }}
+            >
+              <InputBox
+                label="To"
+                amount={convertedAmount}
+                amountDisable
+                currencyOptions={options}
+                selectCurrency={to}
+                onCurrencyChange={setTo}
+                currencyDisable={false}
+                currencyFlags={currencyFlags}
+              />
+            </motion.div>
+          </>
+        )}
       </motion.div>
     </div>
   );
